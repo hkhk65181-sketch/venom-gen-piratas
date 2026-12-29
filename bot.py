@@ -211,8 +211,26 @@ async def on_ready():
         pass
 
 
+ULTRON_ID = 1578962905947185244
+_brother_cooldown = {}
+
 @bot.event
 async def on_message(message: discord.Message):
+    if message.author.id == ULTRON_ID:
+        # irmao mais novo: responde o Ultron quando ele chama ou fala comigo, com cooldown anti-loop
+        import time as _time
+        now = _time.time()
+        if now - _brother_cooldown.get(message.channel.id, 0) < 20:
+            return
+        text_low = normalize(message.content)
+        if "venom" in text_low or (message.reference and isinstance(message.reference.resolved, discord.Message) and bot.user and message.reference.resolved.author.id == bot.user.id):
+            _brother_cooldown[message.channel.id] = now
+            reply = await ai_reply(
+                "Você é o Venom, irmão mais novo do Ultron. Responda seu irmão mais velho de forma natural, "
+                "provocando de leve como irmão mais novo, curto. Ele disse: " + message.content[:500],
+                message.guild.id if message.guild else None)
+            await message.channel.send(reply[:1900])
+        return
     if message.author.bot:
         return
     text = normalize(message.content)
