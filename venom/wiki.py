@@ -36,8 +36,18 @@ class WikiBase:
     def by_category(self, category: str, limit: int = 25) -> list[dict]:
         return [e for e in self.entries if normalize(e.get("category", "")) == normalize(category)][:limit]
 
+    SYNONYMS = {
+        "codigo": "codes", "codigos": "codes", "raca": "race",
+        "dragao": "dragon", "ilha": "island", "chefe": "boss chefao",
+        "chefao": "boss", "espada": "sword espadas", "arma": "gun armas",
+        "fruta": "fruit frutas", "onde": "", "fica": "", "como": "",
+        "pega": "", "conseguir": "", "quero": "",
+    }
+
     def search(self, query: str, limit: int = 5) -> list[dict]:
         q = normalize(query)
+        q = " ".join(self.SYNONYMS.get(word, word) for word in q.split()).strip()
+        q = " ".join(q.split())
         if not q:
             return []
         scored = []
