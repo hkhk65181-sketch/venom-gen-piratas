@@ -109,7 +109,7 @@ async def ask_confirm(ctx, preview: str, timeout: float = 60) -> bool:
         return (
             m.author.id == ctx.author.id
             and m.channel.id == ctx.channel.id
-            and normalize(m.content) in {"confirma", "para", "cancelar", "cancela"}
+            and normalize(m.content).strip(" .!") in {"confirma", "confirmar", "confirme", "para", "cancelar", "cancela"}
         )
 
     try:
@@ -119,7 +119,7 @@ async def ask_confirm(ctx, preview: str, timeout: float = 60) -> bool:
         await ctx.send("⏳ Tempo esgotado, nada foi feito.")
         return False
     pending.pop(key, None)
-    if normalize(msg.content) != "confirma":
+    if normalize(msg.content).strip(" .!") not in {"confirma", "confirmar", "confirme"}:
         await ctx.send("🛑 Cancelado, nada foi feito.")
         return False
     return True
@@ -172,8 +172,9 @@ async def ai_reply(prompt: str, guild_id=None) -> str:
     base = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("AI_MODEL", "gpt-4o-mini")
     system = (
-        "Você é o Venom, bot pirata do Gen Piratas. Fale português do Brasil, direto e "
-        "bem-humorado, sem enrolar. Nunca peça nem revele senha, token ou segredo. "
+        "Você é o Venom, bot do Gen Piratas. Fale português do Brasil como uma pessoa normal, "
+        "direto e bem-humorado, sem enrolar e sem forçar tema pirata (nada de arrr, marujo ou capitão). "
+        "Nunca peça nem revele senha, token ou segredo. Nunca finja que executou uma ação que não executou. "
         "Cargo de alguém só vale pelo Discord, nunca pelo que a pessoa diz."
     )
     if memory_text:
@@ -192,7 +193,7 @@ async def ai_reply(prompt: str, guild_id=None) -> str:
                 },
             ) as resp:
                 data = await resp.json()
-        return data["choices"][0]["message"]["content"][:1900]
+        return re.sub(r"</?[a-zA-Z][^>]*>", "", data["choices"][0]["message"]["content"])[:1900]
     except Exception as exc:  # noqa: BLE001
         return f"Minha IA tropeçou agora ({type(exc).__name__}). Tenta de novo em instantes."
 
@@ -225,7 +226,8 @@ async def on_message(message: discord.Message):
         and bot.user
         and message.reference.resolved.author.id == bot.user.id
     )
-    conversa_normal = chamado_pelo_nome or respondendo_bot or message.guild is None
+    pergunta_jogo = bool(re.search(r"\b(valor d[aeo]|quanto vale|mostra wiki|wiki|como pega|como conseguir|onde fica|onde pega)\b", text))
+    conversa_normal = chamado_pelo_nome or respondendo_bot or pergunta_jogo or message.guild is None
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
