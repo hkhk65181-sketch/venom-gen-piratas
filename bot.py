@@ -423,6 +423,30 @@ async def on_message(message: discord.Message):
             ctx = await bot.get_context(message)
             await criar_cargos_staff(ctx)
             return
+
+        linhas_lista=[l.strip(" -*•") for l in message.content.splitlines() if l.strip()]
+        nomes_lista=[]
+        for l in linhas_lista:
+            m=re.match(r"(?:#|🔊|🎙️)?\s*([a-zA-Z0-9À-ÿ][a-zA-Z0-9À-ÿ \-]{1,40})$",l)
+            if m and len(linhas_lista)>=4: nomes_lista.append(m.group(1).strip())
+        if message.guild and len(nomes_lista)>=4 and re.search(r"\b(cria|criar|faz|fazer|monta|montar)\b",normalize(prompt)):
+            if not message.author.guild_permissions.manage_channels:
+                await message.channel.send("Precisa de permissão de gerenciar canais."); return
+            ctx=await bot.get_context(message)
+            if not await ask_confirm(ctx,"📋 Criar estes chats?\n"+", ".join(nomes_lista[:25])):
+                return
+            criados=0
+            for n in nomes_lista[:25]:
+                if any(normalize(x.name)==normalize(n) for x in message.guild.channels): continue
+                if re.search(r"call|reuniao|voz",normalize(n)):
+                    await message.guild.create_voice_channel(f"🔊 {n}",reason="Venom lista de chats")
+                else:
+                    icone=next((i for keys,i in BEAUTY_ICONS if any(k in normalize(n) for k in keys)),"📌")
+                    await message.guild.create_text_channel(f"{icone}・{normalize(n).replace(' ','-')}"[:100],reason="Venom lista de chats")
+                criados+=1
+            await sync_discord_to_site()
+            await message.channel.send(f"✅ Criei {criados} chat(s) da lista.")
+            return
         intent = detect_intent(prompt)
         if intent == "value":
             item = book.find(re.sub(r".*(valor d[aeo]|value)\s*", "", normalize(prompt))) or book.find(normalize(prompt))
@@ -475,7 +499,7 @@ async def montar_servidor(message, prompt):
         return True
     passo=st["passo"]
     if passo=="tema":
-        tema=next((t for t in CHAT_THEMES if t in low),None)
+        tema=next((t for t in CHAT_THEMES if t in low), "pirata" if "tripulacao" in low else None)
         if not tema:
             await message.channel.send("Tema tem que ser um desses: "+" • ".join(CHAT_THEMES)); return True
         st["tema"]=tema; st["passo"]="fonte"
@@ -554,7 +578,7 @@ async def montar_servidor(message, prompt):
         linhas=[]
         for cat,chats in st["cats"]:
             linhas.append(f"**{cat}**")
-            linhas += [f"  {t['geral']}・{fonte(c,st['fonte'])}" for c in chats]
+            linhas += [f"  {next((i for keys,i in BEAUTY_ICONS if any(k in normalize(c) for k in keys)), t['padrao'])}・{fonte(c,st['fonte'])}" for c in chats]
         if st["voz"]: linhas.append("🔊 voz: Geral, Tripulação")
         if st["cargos"]: linhas.append("🎭 cargos: "+", ".join(st.get("cargos_lista") or [r[0] for r in STAFF_ROLES])+f" | cor {st.get('cargos_cor') or 'variada'} | permissões {st.get('cargos_perm','padrao')}")
         await message.channel.send("**Prévia do modelo** (tema "+st["tema"]+", letra "+st["fonte"]+"):\n"+"\n".join(linhas)+"\n\nManda `confirma` pra eu criar, ou `para` pra cancelar.")
@@ -567,7 +591,8 @@ async def montar_servidor(message, prompt):
         for cat,chats in st["cats"]:
             categoria=await guild.create_category(cat,reason="Venom montar servidor")
             for c in chats:
-                nome=f"{t['geral']}・{fonte(normalize(c).replace(' ','-'),st['fonte'])}"[:100]
+                icone=next((i for keys,i in BEAUTY_ICONS if any(k in normalize(c) for k in keys)), t["padrao"])
+                nome=f"{icone}・{fonte(normalize(c).replace(' ','-'),st['fonte'])}"[:100]
                 if not any(normalize(x.name)==normalize(nome) for x in guild.text_channels):
                     await guild.create_text_channel(nome,category=categoria,reason="Venom montar servidor"); criados+=1
         if st["voz"]:
