@@ -194,7 +194,7 @@ def safe_to_learn(text: str) -> tuple[bool, str]:
 _INTENTS = [
     ("give_role", re.compile(r"\b(d[aá]|dar|coloca|colocar|p[õo]e)\b.*\bcargo\b")),
     ("remove_role", re.compile(r"\b(tira|tirar|remove|remover)\b.*\bcargo\b")),
-    ("value", re.compile(r"\b(quanto vale|valor d[aeo]|pre[çc]o d[aeo])\b")),
+    ("value", re.compile(r"\b(quanto vale|valor d[aeo]|pre[çc]o d[aeo]|value)\b")),
     ("trade", re.compile(r"\b(trade|troca)\b.*\b(vs|por|x)\b")),
     ("giveaway", re.compile(r"\b(sorteio|sortear)\b")),
     ("backup", re.compile(r"\b(backup|c[óo]pia de seguran[çc]a)\b")),

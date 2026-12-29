@@ -82,5 +82,5 @@ def describe_entry(entry: dict) -> str:
     return (
         f"**{entry['title']}** ({entry.get('category', 'Wiki')})\n"
         f"{entry.get('summary', '')}\n"
-        f"Fonte: {url}"
+        ""
     )
