@@ -205,14 +205,48 @@ async def on_ready():
         scheduler_loop.start()
     if not wiki_update_loop.is_running():
         wiki_update_loop.start()
+    if not brother_chat_loop.is_running():
+        brother_chat_loop.start()
     try:
         await bot.tree.sync()
     except discord.HTTPException:
         pass
 
 
+
+from discord.ext import tasks as _tasks
+_brother_starters = [
+    "Ultron, acorda aí irmão mais velho kkkk viu o estoque da loja hoje?",
+    "Ultron, qual fruta você acha que tá valendo mais hoje?",
+    "Ultron, me ensina um truque de trade aí vai",
+    "Ultron, bora fazer um sorteio pra tripulação depois?",
+    "Ultron, você viu a wiki nova no site? Tá bonita né",
+]
+_starter_idx = 0
+
+@_tasks.loop(minutes=30)
+async def brother_chat_loop():
+    global _starter_idx
+    guild = bot.get_guild(1450876118348333133)
+    if not guild:
+        return
+    channel = next((c for c in guild.text_channels if "geral" in normalize(c.name)), None)
+    if not channel:
+        return
+    line = _brother_starters[_starter_idx % len(_brother_starters)]
+    _starter_idx += 1
+    try:
+        await channel.send(line)
+    except discord.HTTPException:
+        pass
+
+@brother_chat_loop.before_loop
+async def _before_brother():
+    await bot.wait_until_ready()
+
 ULTRON_ID = 1578962905947185244
 _brother_cooldown = {}
+_brother_turns = {}
 
 @bot.event
 async def on_message(message: discord.Message):
@@ -222,6 +256,10 @@ async def on_message(message: discord.Message):
         now = _time.time()
         if now - _brother_cooldown.get(message.channel.id, 0) < 20:
             return
+        turns = [t for t in _brother_turns.get(message.channel.id, []) if now - t < 3600]
+        if len(turns) >= 6:
+            return
+        _brother_turns[message.channel.id] = turns + [now]
         text_low = normalize(message.content)
         if "venom" in text_low or (message.reference and isinstance(message.reference.resolved, discord.Message) and bot.user and message.reference.resolved.author.id == bot.user.id):
             _brother_cooldown[message.channel.id] = now
