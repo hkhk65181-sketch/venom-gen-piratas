@@ -515,6 +515,7 @@ async def cargo_dar(ctx, pessoa: discord.Member, cargo: discord.Role):
         await ctx.send(f"🚫 {why}.")
         return
     await pessoa.add_roles(cargo, reason=f"Venom, a pedido de {ctx.author}")
+    await sync_discord_to_site()
     await log_action(ctx.guild, ctx.author.id, "cargo dado", f"{cargo.name} → {pessoa}")
     await ctx.send(f"✅ {pessoa.mention} ganhou {cargo.mention}.")
 
@@ -527,6 +528,7 @@ async def cargo_tirar(ctx, pessoa: discord.Member, cargo: discord.Role):
         await ctx.send(f"🚫 {why}.")
         return
     await pessoa.remove_roles(cargo, reason=f"Venom, a pedido de {ctx.author}")
+    await sync_discord_to_site()
     await log_action(ctx.guild, ctx.author.id, "cargo tirado", f"{cargo.name} ← {pessoa}")
     await ctx.send(f"✅ Tirei {cargo.mention} de {pessoa.mention}.")
 
@@ -546,6 +548,76 @@ async def cargo_cor(ctx, cargo: discord.Role, cor: str):
     await cargo.edit(colour=colour, reason=f"Venom, a pedido de {ctx.author}")
     await ctx.send(f"🎨 {cargo.mention} agora é {cor}.")
 
+
+
+PERM_PRESETS={
+ "nenhuma": discord.Permissions.none(),
+ "membro": discord.Permissions(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True,add_reactions=True,embed_links=True,attach_files=True),
+ "suporte": discord.Permissions(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True,manage_messages=True,moderate_members=True),
+ "mod": discord.Permissions(view_channel=True,send_messages=True,read_message_history=True,connect=True,speak=True,manage_messages=True,moderate_members=True,kick_members=True,manage_nicknames=True),
+ "admin": discord.Permissions(administrator=True),
+}
+def _preset(name):
+    return PERM_PRESETS.get(normalize(name or "nenhuma"))
+
+@bot.hybrid_command(name="cargo-criar", description="Cria cargo: nome, cor, permissoes membro/suporte/mod/admin")
+@commands.has_permissions(manage_roles=True)
+async def cargo_criar(ctx, nome: str, cor: str = "#9922ff", permissoes: str = "nenhuma", separado: bool = False, mencionavel: bool = False):
+    perms=_preset(permissoes)
+    if perms is None:
+        await ctx.send("Permissões: `nenhuma`, `membro`, `suporte`, `mod` ou `admin`."); return
+    if perms.administrator and ctx.author.id != ctx.guild.owner_id:
+        await ctx.send("🚫 Só o dono cria cargo admin."); return
+    try: colour=discord.Colour.from_str(cor)
+    except ValueError:
+        await ctx.send("Cor inválida, usa `#ff0055`."); return
+    if not await ask_confirm(ctx, f"🎭 Criar cargo **{nome}** cor {cor}, permissões `{permissoes}`, separado={separado}, mencionável={mencionavel}?"):
+        return
+    role=await ctx.guild.create_role(name=nome[:100],colour=colour,permissions=perms,hoist=separado,mentionable=mencionavel,reason=f"Venom, a pedido de {ctx.author}")
+    await sync_discord_to_site()
+    await ctx.send(f"✅ Cargo {role.mention} criado e sincronizado com o site.")
+
+@bot.hybrid_command(name="cargo-config", description="Configura cargo: nome/cor/permissoes/separado/mencionavel")
+@commands.has_permissions(manage_roles=True)
+async def cargo_config(ctx, cargo: discord.Role, nome: str = "", cor: str = "", permissoes: str = "", separado: bool = None, mencionavel: bool = None):
+    ok,why=can_manage_role(ctx.author,cargo)
+    if not ok:
+        await ctx.send(f"🚫 {why}."); return
+    kw={}
+    if nome: kw["name"]=nome[:100]
+    if cor:
+        try: kw["colour"]=discord.Colour.from_str(cor)
+        except ValueError:
+            await ctx.send("Cor inválida, usa `#ff0055`."); return
+    if permissoes:
+        perms=_preset(permissoes)
+        if perms is None:
+            await ctx.send("Permissões: `nenhuma`, `membro`, `suporte`, `mod` ou `admin`."); return
+        if perms.administrator and ctx.author.id != ctx.guild.owner_id:
+            await ctx.send("🚫 Só o dono põe admin."); return
+        kw["permissions"]=perms
+    if separado is not None: kw["hoist"]=separado
+    if mencionavel is not None: kw["mentionable"]=mencionavel
+    if not kw:
+        await ctx.send("Nada pra mudar. Passa nome, cor, permissoes, separado ou mencionavel."); return
+    if not await ask_confirm(ctx, f"🎭 Configurar {cargo.mention}: {', '.join(kw)}?"):
+        return
+    await cargo.edit(reason=f"Venom, a pedido de {ctx.author}", **kw)
+    await sync_discord_to_site()
+    await ctx.send(f"✅ {cargo.mention} configurado e sincronizado com o site.")
+
+@bot.hybrid_command(name="cargo-apagar", description="Apaga um cargo")
+@commands.has_permissions(manage_roles=True)
+async def cargo_apagar(ctx, cargo: discord.Role):
+    ok,why=can_manage_role(ctx.author,cargo)
+    if not ok:
+        await ctx.send(f"🚫 {why}."); return
+    if not await ask_confirm(ctx, f"🗑️ Apagar cargo **{cargo.name}** de {len(cargo.members)} pessoa(s)?"):
+        return
+    nome=cargo.name
+    await cargo.delete(reason=f"Venom, a pedido de {ctx.author}")
+    await sync_discord_to_site()
+    await ctx.send(f"✅ Cargo **{nome}** apagado e sincronizado.")
 
 @bot.hybrid_command(name="cargos-massa", description="Dá cargo em massa: abaixo, acima ou sem-cargo")
 @commands.has_permissions(manage_roles=True)
