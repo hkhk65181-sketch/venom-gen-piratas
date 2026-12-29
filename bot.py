@@ -504,17 +504,27 @@ async def montar_servidor(message, prompt):
     if passo=="cargos":
         st["cargos"]=low.strip().startswith("s")
         if st["cargos"]:
-            st["passo"]="cargos_lista"
-            await message.channel.send("🎭 **Quais cargos?** `padrao` = Dono/Gerente/Administrador/Moderador/Suporte/Designer/Divulgador, ou escreve os nomes separados por vírgula")
+            st["passo"]="cargos_qtd"
+            await message.channel.send("🎭 **Quantos cargos?** escreve um número de 1 a 15, ou `padrao` pros 7 de staff")
         else:
             st["passo"]="voz"
             await message.channel.send("**5/5 Chats de voz também?** `sim` cria 🔊 Geral e 🔊 Tripulação, `nao` só texto")
+        return True
+    if passo=="cargos_qtd":
+        if "padrao" in low:
+            st["cargos_qtd"]=7; st["cargos_lista"]=None; st["passo"]="cargos_cor"
+            await message.channel.send("🎨 **Cor dos cargos?** escreve tipo `#ff2244`, ou `variada` pra cada um de uma cor"); return True
+        m=re.search(r"\d+",prompt)
+        if not m or not (1<=int(m.group())<=15):
+            await message.channel.send("Número de 1 a 15, ou `padrao`."); return True
+        st["cargos_qtd"]=int(m.group()); st["passo"]="cargos_lista"
+        await message.channel.send(f"🎭 **Quais os {st['cargos_qtd']} cargos?** escreve os nomes separados por vírgula")
         return True
     if passo=="cargos_lista":
         if "padrao" in low:
             st["cargos_lista"]=None
         else:
-            nomes=[n.strip()[:50] for n in prompt.split(",") if n.strip()][:15]
+            nomes=[n.strip()[:50] for n in prompt.split(",") if n.strip()][:st.get("cargos_qtd",15)]
             if not nomes:
                 await message.channel.send("Escreve `padrao` ou nomes por vírgula."); return True
             st["cargos_lista"]=nomes
