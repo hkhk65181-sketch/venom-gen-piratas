@@ -305,6 +305,7 @@ async def brother_chat_loop():
 @brother_chat_loop.before_loop
 async def _before_brother():
     await bot.wait_until_ready()
+    import asyncio as _a; await _a.sleep(1800)
 
 ULTRON_ID = 1578962905947185244
 _brother_cooldown = {}
@@ -393,6 +394,13 @@ async def on_message(message: discord.Message):
             qtd_m = re.search(r"\b(\d{1,3})\b", normalize(prompt))
             ctx = await bot.get_context(message)
             await canais_criar.callback(ctx, int(qtd_m.group(1)) if qtd_m else 20, tema=tema)
+            return
+
+        if re.search(r"\bcria(?:r)?\b.*\bcargos?\b", normalize(prompt)) and message.guild:
+            if not message.author.guild_permissions.manage_roles:
+                await message.channel.send("Precisa de permissão de gerenciar cargos."); return
+            ctx = await bot.get_context(message)
+            await criar_cargos_staff(ctx)
             return
         intent = detect_intent(prompt)
         if intent == "value":
@@ -618,6 +626,22 @@ async def cargo_apagar(ctx, cargo: discord.Role):
     await cargo.delete(reason=f"Venom, a pedido de {ctx.author}")
     await sync_discord_to_site()
     await ctx.send(f"✅ Cargo **{nome}** apagado e sincronizado.")
+
+
+STAFF_ROLES=[("👑 Dono","#ffd700","admin"),("⭐ Gerente","#ff8800","mod"),("🛡️ Administrador","#ff2244","mod"),("🔨 Moderador","#3366ff","mod"),("🤝 Suporte","#22cc88","suporte"),("🎨 Designer","#cc44ff","membro"),("📣 Divulgador","#ff66aa","membro")]
+async def criar_cargos_staff(ctx):
+    faltam=[r for r in STAFF_ROLES if not any(normalize(x.name)==normalize(r[0]) for x in ctx.guild.roles)]
+    if not faltam:
+        await ctx.send("Os cargos de staff já existem."); return
+    lista=", ".join(r[0] for r in faltam)
+    if not await ask_confirm(ctx, f"🎭 Criar cargos de staff: **{lista}** (com cor e permissões de cada um)?"):
+        return
+    criados=[]
+    for nome,cor,perms in faltam:
+        role=await ctx.guild.create_role(name=nome,colour=discord.Colour.from_str(cor),permissions=_preset(perms),hoist=True,mentionable=True,reason=f"Venom staff, a pedido de {ctx.author}")
+        criados.append(role.mention)
+    await sync_discord_to_site()
+    await ctx.send("✅ Cargos criados: "+", ".join(criados))
 
 @bot.hybrid_command(name="cargos-massa", description="Dá cargo em massa: abaixo, acima ou sem-cargo")
 @commands.has_permissions(manage_roles=True)
