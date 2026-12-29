@@ -218,8 +218,15 @@ async def on_message(message: discord.Message):
         if key in pending:
             # quem resolve é o ask_confirm esperando; aqui só não processa comando
             return
-    chamado_pelo_nome = bool(re.match(r"venom\b", text))
-    if bot.user and (bot.user in message.mentions or chamado_pelo_nome) and not message.content.startswith(PREFIX):
+    chamado_pelo_nome = bool(re.search(r"\bvenom\b", text))
+    respondendo_bot = bool(
+        message.reference
+        and isinstance(message.reference.resolved, discord.Message)
+        and bot.user
+        and message.reference.resolved.author.id == bot.user.id
+    )
+    conversa_normal = chamado_pelo_nome or respondendo_bot or message.guild is None
+    if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
         intent = detect_intent(prompt)
