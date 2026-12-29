@@ -502,7 +502,40 @@ async def montar_servidor(message, prompt):
         await message.channel.send("**4/5 Cargos de staff junto?** `sim` cria Dono/Gerente/Administrador/Moderador/Suporte/Designer/Divulgador, `nao` só chats")
         return True
     if passo=="cargos":
-        st["cargos"]=low.strip().startswith("s"); st["passo"]="voz"
+        st["cargos"]=low.strip().startswith("s")
+        if st["cargos"]:
+            st["passo"]="cargos_lista"
+            await message.channel.send("🎭 **Quais cargos?** `padrao` = Dono/Gerente/Administrador/Moderador/Suporte/Designer/Divulgador, ou escreve os nomes separados por vírgula")
+        else:
+            st["passo"]="voz"
+            await message.channel.send("**5/5 Chats de voz também?** `sim` cria 🔊 Geral e 🔊 Tripulação, `nao` só texto")
+        return True
+    if passo=="cargos_lista":
+        if "padrao" in low:
+            st["cargos_lista"]=None
+        else:
+            nomes=[n.strip()[:50] for n in prompt.split(",") if n.strip()][:15]
+            if not nomes:
+                await message.channel.send("Escreve `padrao` ou nomes por vírgula."); return True
+            st["cargos_lista"]=nomes
+        st["passo"]="cargos_cor"
+        await message.channel.send("🎨 **Cor dos cargos?** escreve tipo `#ff2244`, ou `variada` pra cada um de uma cor")
+        return True
+    if passo=="cargos_cor":
+        if "variada" in low: st["cargos_cor"]=None
+        else:
+            m=re.search(r"#[0-9a-fA-F]{6}",prompt)
+            if not m:
+                await message.channel.send("Cor tipo `#ff2244` ou `variada`."); return True
+            st["cargos_cor"]=m.group(0)
+        st["passo"]="cargos_perm"
+        await message.channel.send("🔐 **Permissões dos cargos?** `membro` • `suporte` • `mod` • `admin` (admin só dono) • `nenhuma` — no padrão cada cargo já tem a sua, isso vale pros cargos da sua lista")
+        return True
+    if passo=="cargos_perm":
+        perm=next((k for k in PERM_PRESETS if k in low),None)
+        if not perm:
+            await message.channel.send("Escolhe: membro, suporte, mod, admin ou nenhuma."); return True
+        st["cargos_perm"]=perm; st["passo"]="voz"
         await message.channel.send("**5/5 Chats de voz também?** `sim` cria 🔊 Geral e 🔊 Tripulação, `nao` só texto")
         return True
     if passo=="voz":
@@ -513,7 +546,7 @@ async def montar_servidor(message, prompt):
             linhas.append(f"**{cat}**")
             linhas += [f"  {t['geral']}・{fonte(c,st['fonte'])}" for c in chats]
         if st["voz"]: linhas.append("🔊 voz: Geral, Tripulação")
-        if st["cargos"]: linhas.append("🎭 cargos de staff: sim")
+        if st["cargos"]: linhas.append("🎭 cargos: "+", ".join(st.get("cargos_lista") or [r[0] for r in STAFF_ROLES])+f" | cor {st.get('cargos_cor') or 'variada'} | permissões {st.get('cargos_perm','padrao')}")
         await message.channel.send("**Prévia do modelo** (tema "+st["tema"]+", letra "+st["fonte"]+"):\n"+"\n".join(linhas)+"\n\nManda `confirma` pra eu criar, ou `para` pra cancelar.")
         return True
     if passo=="confirma":
@@ -532,9 +565,13 @@ async def montar_servidor(message, prompt):
             for v in ("Geral","Tripulação"):
                 await guild.create_voice_channel(f"🔊 {v}",category=catv,reason="Venom montar servidor"); criados+=1
         if st["cargos"]:
-            ctx=await bot.get_context(message)
-            faltam=[r for r in STAFF_ROLES if not any(normalize(x.name)==normalize(r[0]) for x in guild.roles)]
-            for nome,cor,perms in faltam:
+            cores=["#ffd700","#ff8800","#ff2244","#3366ff","#22cc88","#cc44ff","#ff66aa","#00ccff"]
+            if st.get("cargos_lista"):
+                lista=[(n, st.get("cargos_cor") or cores[i%len(cores)], st.get("cargos_perm","membro")) for i,n in enumerate(st["cargos_lista"])]
+            else:
+                lista=[(n, st.get("cargos_cor") or c, pr) for n,c,pr in STAFF_ROLES]
+            for nome,cor,perms in lista:
+                if any(normalize(x.name)==normalize(nome) for x in guild.roles): continue
                 await guild.create_role(name=nome,colour=discord.Colour.from_str(cor),permissions=_preset(perms),hoist=True,mentionable=True,reason="Venom montar servidor")
         await sync_discord_to_site()
         await message.channel.send(f"✅ Servidor montado no tema **{st['tema']}**, letra **{st['fonte']}**: {criados} chat(s) criado(s)"+(" + cargos de staff" if st["cargos"] else "")+". Sincronizado com o site.")
