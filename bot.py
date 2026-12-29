@@ -231,6 +231,18 @@ async def on_message(message: discord.Message):
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
+        m_chats = re.search(r"\bcria(?:r)?\b.*\b(chats|canais)\b(?:\s+tema\s+(?:de\s+)?(.+))?", normalize(prompt))
+        if m_chats and message.guild:
+            if not message.author.guild_permissions.manage_channels:
+                await message.channel.send("Você precisa de permissão de gerenciar canais pra isso.")
+                return
+            tema = (m_chats.group(2) or "geral").strip(" .!") or "geral"
+            if tema in {"organizados", "organizado"}:
+                tema = "geral"
+            qtd_m = re.search(r"\b(\d{1,3})\b", normalize(prompt))
+            ctx = await bot.get_context(message)
+            await canais_criar.callback(ctx, int(qtd_m.group(1)) if qtd_m else 20, tema=tema)
+            return
         intent = detect_intent(prompt)
         if intent == "value":
             item = book.find(re.sub(r".*valor d[aeo]\s*", "", normalize(prompt)))
