@@ -231,6 +231,11 @@ async def on_message(message: discord.Message):
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
+        if pending_theme.get(message.author.id) == message.channel.id and normalize(prompt).strip() in CHAT_THEMES:
+            pending_theme.pop(message.author.id, None)
+            ctx = await bot.get_context(message)
+            await chats_bonitos.callback(ctx, normalize(prompt).strip())
+            return
         if re.search(r"\b(apaga|apagar|deleta|deletar|limpa|limpar)\b.*\b(todos|tudo)\b.*\b(chats|canais)\b|\bdeixa so (esse|este)\b", normalize(prompt)) and message.guild:
             if not message.author.guild_permissions.administrator:
                 await message.channel.send("Só administrador pode apagar todos os chats.")
@@ -243,7 +248,13 @@ async def on_message(message: discord.Message):
                 await message.channel.send("Precisa de permissão de gerenciar canais pra isso.")
                 return
             ctx = await bot.get_context(message)
-            await chats_bonitos.callback(ctx)
+            m_tema = re.search(r"tema\s+(\w+)", normalize(prompt))
+            tema = m_tema.group(1) if m_tema and m_tema.group(1) in CHAT_THEMES else None
+            if not tema:
+                pending_theme[message.author.id] = message.channel.id
+                await message.channel.send("Qual tema? Escreve um: " + " • ".join(CHAT_THEMES))
+                return
+            await chats_bonitos.callback(ctx, tema)
             return
         m_chats = re.search(r"\bcria(?:r)?\b.*\b(chats|canais)\b(?:\s+tema\s+(?:de\s+)?(.+))?", normalize(prompt))
         if m_chats and message.guild:
@@ -555,30 +566,51 @@ BEAUTY_ICONS = [
     (("staff", "equipe", "adm"), "🛡️"), (("backup", "log"), "💾"), (("projeto", "meta", "ideia"), "🗺️"),
 ]
 
-def beauty_name(channel):
+
+CHAT_THEMES = {
+    "pirata": {"categoria": "🏴‍☠️", "voz": "🔊", "geral": "💬", "aviso": "📢", "padrao": "📌"},
+    "vermelho": {"categoria": "🔴", "voz": "🎙️", "geral": "❤️", "aviso": "🚨", "padrao": "🔺"},
+    "neon": {"categoria": "🌌", "voz": "🎧", "geral": "💜", "aviso": "⚡", "padrao": "🔮"},
+    "fofo": {"categoria": "🌸", "voz": "🎀", "geral": "💗", "aviso": "🧸", "padrao": "🍓"},
+    "terror": {"categoria": "💀", "voz": "👻", "geral": "🕸️", "aviso": "🩸", "padrao": "🦇"},
+    "ouro": {"categoria": "👑", "voz": "🎺", "geral": "💎", "aviso": "🏆", "padrao": "⭐"},
+    "natureza": {"categoria": "🌿", "voz": "🍃", "geral": "🌻", "aviso": "🦋", "padrao": "🌱"},
+}
+pending_theme = {}
+
+def theme_icon(channel, tema):
+    t = CHAT_THEMES.get(tema, CHAT_THEMES["pirata"])
+    low = normalize(channel.name)
+    if isinstance(channel, discord.CategoryChannel):
+        return t["categoria"]
+    if isinstance(channel, discord.VoiceChannel):
+        return t["voz"]
+    if any(k in low for k in ("aviso", "anuncio", "noticia")):
+        return t["aviso"]
+    if any(k in low for k in ("geral", "chat", "conversa")):
+        return t["geral"]
+    return next((i for keys, i in BEAUTY_ICONS if any(k in low for k in keys)), t["padrao"])
+
+def beauty_name(channel, tema="pirata"):
     import re as _re
     base = _re.sub(r"^[^a-zA-Z0-9]+", "", channel.name).strip(" -_") or channel.name
     low = normalize(base)
-    if isinstance(channel, discord.VoiceChannel):
-        icon = "🔊"
-    elif isinstance(channel, discord.CategoryChannel):
-        icon = "🏴‍☠️"
-    else:
-        icon = next((i for keys, i in BEAUTY_ICONS if any(k in low for k in keys)), "📌")
+    icon = theme_icon(channel, tema)
     sep = " " if isinstance(channel, (discord.CategoryChannel, discord.VoiceChannel)) else "・"
     return f"{icon}{sep}{base}"[:100]
 
 @bot.hybrid_command(name="chats-bonitos", description="Deixa os chats bonitos com emoji e ordem")
 @commands.has_permissions(manage_channels=True)
-async def chats_bonitos(ctx):
-    targets = [c for c in ctx.guild.channels if beauty_name(c) != c.name]
-    preview = "\n".join(f"• {c.name} → {beauty_name(c)}" for c in targets[:15])
-    if not await ask_confirm(ctx, f"✨ **Deixar {len(targets)} chat(s) bonito(s)** com emoji no nome e ordem arrumada?\n{preview}"):
+async def chats_bonitos(ctx, tema: str = "pirata"):
+    tema = normalize(tema).strip() or "pirata"
+    targets = [c for c in ctx.guild.channels if beauty_name(c, tema) != c.name]
+    preview = "\n".join(f"• {c.name} → {beauty_name(c, tema)}" for c in targets[:15])
+    if not await ask_confirm(ctx, f"✨ **Deixar {len(targets)} chat(s) bonito(s) no tema {tema}** com emoji no nome e ordem arrumada?\n{preview}"):
         return
     done = 0
     for channel in targets:
         try:
-            await channel.edit(name=beauty_name(channel))
+            await channel.edit(name=beauty_name(channel, tema))
             done += 1
         except discord.HTTPException:
             pass
