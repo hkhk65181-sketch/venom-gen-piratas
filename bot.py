@@ -248,7 +248,7 @@ async def sync_discord_to_site():
     }
     def post():
         req = urllib.request.Request("https://gen-piratas.hkeditordevideo.workers.dev/api/discord-sync",
-            data=json.dumps(data).encode(), headers={"Content-Type":"application/json","X-Sync-Secret":secret})
+            data=json.dumps(data).encode(), headers={"Content-Type":"application/json","X-Sync-Secret":secret,"User-Agent":"VenomBot/1.0"})
         urllib.request.urlopen(req, timeout=20)
     try:
         await asyncio.to_thread(post)
