@@ -226,7 +226,7 @@ async def on_message(message: discord.Message):
         and bot.user
         and message.reference.resolved.author.id == bot.user.id
     )
-    pergunta_jogo = bool(re.search(r"\b(valor d[aeo]|quanto vale|mostra wiki|wiki|como pega|como conseguir|onde fica|onde pega)\b", text))
+    pergunta_jogo = bool(re.search(r"\b(valor d[aeo]|quanto vale|value|mostra wiki|wiki|como pega|como conseguir|onde fica|onde pega)\b", text))
     conversa_normal = chamado_pelo_nome or respondendo_bot or pergunta_jogo or message.guild is None
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
@@ -249,7 +249,7 @@ async def on_message(message: discord.Message):
             return
         intent = detect_intent(prompt)
         if intent == "value":
-            item = book.find(re.sub(r".*valor d[aeo]\s*", "", normalize(prompt)))
+            item = book.find(re.sub(r".*(valor d[aeo]|value)\s*", "", normalize(prompt))) or book.find(normalize(prompt))
             if item:
                 await message.channel.send(describe_item(item))
                 return
@@ -281,8 +281,6 @@ def describe_item(item) -> str:
         lines.append(f"Demanda: {item.demand}/10")
     if item.trend:
         lines.append(f"Tendência: {item.trend}")
-    if book.updated:
-        lines.append(f"_Fonte: {book.source} • atualizado em {book.updated}_")
     return "\n".join(lines)
 
 
@@ -345,8 +343,6 @@ async def trade(ctx, *, texto: str):
     ]
     if result["missing"]:
         lines.append("⚠️ Não reconheci: " + ", ".join(result["missing"]))
-    if book.updated:
-        lines.append(f"_Fonte: {book.source} • {book.updated}_")
     await ctx.send("\n".join(lines))
 
 
@@ -1208,7 +1204,7 @@ async def painel(ctx):
     await ctx.send(
         "**👑 Painel Venom**\n"
         f"Servidores: {len(bot.guilds)} • Latência: {round(bot.latency * 1000)}ms\n"
-        f"Valores carregados: {len(book.items)} itens (fonte {book.source}, {book.updated})\n"
+        f"Valores carregados: {len(book.items)} itens\n"
         f"Anti-raid: {db.get_setting(guild_id, 'antiraid', False)} • Vigia: {db.get_setting(guild_id, 'vigia', False)}\n"
         f"Sigilo de update: {db.get_setting(guild_id, 'sigilo_update', True)}\n"
         "Comandos: `!atualizar`, `!turbo`, `!mente`, `!sigilo on/off`"
