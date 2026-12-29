@@ -256,6 +256,18 @@ async def sync_discord_to_site():
     except Exception as e:
         print("sync site falhou", e)
 
+@tasks.loop(minutes=1)
+async def discord_sync_loop():
+    # Cargos/chats/membros mudam sem o bot reiniciar (inclusive mexendo
+    # direto no Discord): ressincroniza sozinho a cada 1 minuto.
+    await sync_discord_to_site()
+
+
+@discord_sync_loop.before_loop
+async def _before_discord_sync():
+    await bot.wait_until_ready()
+
+
 @bot.event
 async def on_ready():
     print(f"Venom online como {bot.user} | {len(book.items)} itens de valor carregados")
@@ -269,6 +281,8 @@ async def on_ready():
     if not brother_chat_loop.is_running():
         brother_chat_loop.start()
     await sync_discord_to_site()
+    if not discord_sync_loop.is_running():
+        discord_sync_loop.start()
     try:
         await bot.tree.sync()
     except discord.HTTPException:
