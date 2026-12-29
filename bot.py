@@ -156,6 +156,27 @@ def fmt_brasilia(ts: float) -> str:
 
 # -------------------------------------------------------------------- IA
 
+
+# sistema de emoção: humor -100..100 por servidor, muda com o clima do chat
+MOODS = [(-60, "muito irritado 😤"), (-25, "chateado 😒"), (25, "normal 🙂"), (60, "animado 😄"), (101, "muito feliz 🤩")]
+def get_mood(guild_id):
+    return db.get_setting(guild_id, "mood", 10) if guild_id else 10
+def mood_label(value):
+    return next(label for limit, label in MOODS if value < limit)
+def shift_mood(guild_id, delta):
+    if not guild_id:
+        return 10
+    value = max(-100, min(100, get_mood(guild_id) + delta))
+    db.set_setting(guild_id, "mood", value)
+    return value
+def mood_from_text(text):
+    low = normalize(text)
+    if any(w in low for w in ("obrigado", "valeu", "boa", "top", "kkk", "haha", "amo", "legal", "parabens")):
+        return 4
+    if any(w in low for w in ("chato", "ruim", "odeio", "burro", "idiota", "cala a boca", "lixo")):
+        return -8
+    return 0
+
 async def ai_reply(prompt: str, guild_id=None) -> str:
     api_key = os.getenv("AI_API_KEY", "").strip()
     memories = db.memories(guild_id, limit=20) if guild_id else []
@@ -179,6 +200,7 @@ async def ai_reply(prompt: str, guild_id=None) -> str:
     )
     if memory_text:
         system += "\nCoisas que você aprendeu neste servidor:\n" + memory_text
+    system += f"\nSeu humor agora: {mood_label(get_mood(guild_id))}. Deixe o humor aparecer de leve no tom, sem exagerar."
     try:
         async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=45)) as session:
             async with session.post(
@@ -272,6 +294,8 @@ async def on_message(message: discord.Message):
     if message.author.bot:
         return
     text = normalize(message.content)
+    if message.guild:
+        shift_mood(message.guild.id, mood_from_text(message.content))
     if text.strip(" .!") in {"para", "cancelar", "cancela", "confirma", "confirmar", "confirme"}:
         key = (message.guild.id if message.guild else None, message.author.id)
         return
@@ -928,6 +952,27 @@ async def on_message_edit(before: discord.Message, after: discord.Message):
 
 # ------------------------------------------------------------------ memória
 
+
+async def mirror_memory(ctx, memory_id, texto):
+    """Espelha a memória no canal #memoria-do-bot, igual ao Brasil Origins."""
+    if not ctx.guild:
+        return
+    channel = next((c for c in ctx.guild.text_channels if "memoria-do-bot" in normalize(c.name)), None)
+    if channel is None:
+        try:
+            channel = await ctx.guild.create_text_channel("memoria-do-bot", topic="Memória do Venom — não apagar")
+        except discord.HTTPException:
+            return
+    try:
+        await channel.send(f"🧠 #{memory_id} — {texto[:500]}")
+    except discord.HTTPException:
+        pass
+
+@bot.hybrid_command(name="emocao", description="Mostra o humor atual do Venom")
+async def emocao(ctx):
+    value = get_mood(ctx.guild.id if ctx.guild else None)
+    await ctx.send(f"Meu humor agora: **{mood_label(value)}** ({value}/100)")
+
 @bot.hybrid_command(name="lembrar", description="Guarda um fato na memória do servidor")
 async def lembrar(ctx, *, texto: str):
     ok, why = safe_to_learn(texto)
@@ -935,6 +980,7 @@ async def lembrar(ctx, *, texto: str):
         await ctx.send(f"🚫 Não guardo isso: {why}.")
         return
     memory_id = db.remember(ctx.guild.id if ctx.guild else None, ctx.author.id, texto)
+    await mirror_memory(ctx, memory_id, texto)
     await ctx.send(f"🧠 Guardado (#{memory_id}).")
 
 
