@@ -203,6 +203,8 @@ async def on_ready():
     print(f"Venom online como {bot.user} | {len(book.items)} itens de valor carregados")
     if not scheduler_loop.is_running():
         scheduler_loop.start()
+    if not wiki_update_loop.is_running():
+        wiki_update_loop.start()
     try:
         await bot.tree.sync()
     except discord.HTTPException:
@@ -214,11 +216,9 @@ async def on_message(message: discord.Message):
     if message.author.bot:
         return
     text = normalize(message.content)
-    if text in {"para", "cancelar", "cancela"}:
+    if text.strip(" .!") in {"para", "cancelar", "cancela", "confirma", "confirmar", "confirme"}:
         key = (message.guild.id if message.guild else None, message.author.id)
-        if key in pending:
-            # quem resolve é o ask_confirm esperando; aqui só não processa comando
-            return
+        return
     chamado_pelo_nome = bool(re.search(r"\bvenom\b", text))
     respondendo_bot = bool(
         message.reference
@@ -237,6 +237,10 @@ async def on_message(message: discord.Message):
                 await message.channel.send("Você precisa de permissão de gerenciar canais pra isso.")
                 return
             tema = (m_chats.group(2) or "geral").strip(" .!") or "geral"
+            if "tripulacao" in normalize(prompt) or "esses chats" in normalize(prompt):
+                ctx = await bot.get_context(message)
+                await criar_estrutura_tripulacao(ctx)
+                return
             if tema in {"organizados", "organizado"}:
                 tema = "geral"
             qtd_m = re.search(r"\b(\d{1,3})\b", normalize(prompt))
@@ -475,6 +479,25 @@ async def cargos_desfazer(ctx):
 
 
 # ------------------------------------------------------------------- canais
+
+async def criar_estrutura_tripulacao(ctx):
+    estrutura = [
+        ("🏴‍☠️ ZONA DE ABORDAGEM", ["geral", "avisos", "comandos"], []),
+        ("🧭 SALÃO DO CAPITÃO", ["projetos-e-ideias", "metas-da-tripulação"], []),
+        ("🍺 TAVERNA", ["midia-e-memes", "boteco"], []),
+        ("🎙️ CONVÉS", [], ["Convés Principal", "Sala de Guerra", "Área de Descanso"]),
+    ]
+    nomes = ", ".join("#" + n for _, ts, _ in estrutura for n in ts)
+    if not await ask_confirm(ctx, f"📺 Criar a estrutura de tripulação: {nomes} + 3 canais de voz?"):
+        return
+    for cat_nome, textos, vozes in estrutura:
+        cat = await ctx.guild.create_category(cat_nome)
+        for nome in textos:
+            await ctx.guild.create_text_channel(nome, category=cat)
+        for nome in vozes:
+            await ctx.guild.create_voice_channel(nome, category=cat)
+    await ctx.send("✅ Estrutura de tripulação criada.")
+
 
 @bot.hybrid_command(name="canais-criar", description="Cria canais organizados em categorias")
 @commands.has_permissions(manage_channels=True)
@@ -1249,6 +1272,22 @@ async def mente(ctx):
 
 
 # ------------------------------------------------------------------- loop
+
+@tasks.loop(hours=6)
+async def wiki_update_loop():
+    """Atualização automática leve da wiki/códigos, sem restart."""
+    from venom.updater import WikiUpdater
+
+    updater = WikiUpdater(BASE / "data" / "wiki.json",
+                          BASE / "data" / "wiki-state.json", interval_hours=6)
+    if not updater.due():
+        return
+    result = await asyncio.to_thread(updater.check_once)
+    if result.get("ok") and (result.get("new_changes") or result.get("codes_changed")):
+        global wiki
+        wiki = WikiBase.load(BASE / "data" / "wiki.json")
+        print(f"Wiki atualizada: {result}")
+
 
 @tasks.loop(seconds=20)
 async def scheduler_loop():
