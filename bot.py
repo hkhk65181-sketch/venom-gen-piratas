@@ -232,6 +232,30 @@ async def on_guild_join(guild):
 async def only_gen_pirates(ctx):
     return ctx.guild is None or ctx.guild.id == ALLOWED_GUILD_ID
 
+
+async def sync_discord_to_site():
+    import os, json, urllib.request, asyncio
+    secret = os.getenv("SYNC_SECRET")
+    guild = bot.get_guild(ALLOWED_GUILD_ID)
+    if not secret or not guild:
+        return
+    data = {
+        "guild": {"id": str(guild.id), "name": guild.name},
+        "roles": [{"id": str(r.id), "name": r.name, "position": r.position, "managed": r.managed,
+                   "sensitive": r.permissions.administrator or r.permissions.manage_roles} for r in guild.roles],
+        "channels": [{"id": str(c.id), "name": c.name, "type": 0} for c in guild.text_channels],
+        "members": [{"id": str(m.id), "nick": m.display_name, "name": str(m), "role_ids": [str(r.id) for r in m.roles]} for m in guild.members],
+    }
+    def post():
+        req = urllib.request.Request("https://gen-piratas.hkeditordevideo.workers.dev/api/discord-sync",
+            data=json.dumps(data).encode(), headers={"Content-Type":"application/json","X-Sync-Secret":secret})
+        urllib.request.urlopen(req, timeout=20)
+    try:
+        await asyncio.to_thread(post)
+        print("Discord sincronizado com o site")
+    except Exception as e:
+        print("sync site falhou", e)
+
 @bot.event
 async def on_ready():
     print(f"Venom online como {bot.user} | {len(book.items)} itens de valor carregados")
@@ -244,6 +268,7 @@ async def on_ready():
         wiki_update_loop.start()
     if not brother_chat_loop.is_running():
         brother_chat_loop.start()
+    await sync_discord_to_site()
     try:
         await bot.tree.sync()
     except discord.HTTPException:
