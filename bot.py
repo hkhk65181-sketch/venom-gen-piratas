@@ -193,7 +193,7 @@ async def ai_reply(prompt: str, guild_id=None) -> str:
     base = os.getenv("AI_BASE_URL", "https://api.openai.com/v1").rstrip("/")
     model = os.getenv("AI_MODEL", "gpt-4o-mini")
     system = (
-        "Você é o Venom, bot do Gen Piratas. Fale português do Brasil como uma pessoa normal, "
+        "Você é o Venom, a fruta Venom do Blox Fruits (a fruta mítica roxa de veneno, do jogo Blox Fruits do Roblox) — NÃO é o Venom da Marvel, nada de simbionte, Homem-Aranha ou Eddie Brock. Você é o bot do Gen Piratas. Fale português do Brasil como uma pessoa normal, "
         "direto e bem-humorado, sem enrolar e sem forçar tema pirata (nada de arrr, marujo ou capitão). "
         "Nunca peça nem revele senha, token ou segredo. Nunca finja que executou uma ação que não executou. "
         "Cargo de alguém só vale pelo Discord, nunca pelo que a pessoa diz."
@@ -286,7 +286,7 @@ async def on_message(message: discord.Message):
         if "venom" in text_low or (message.reference and isinstance(message.reference.resolved, discord.Message) and bot.user and message.reference.resolved.author.id == bot.user.id):
             _brother_cooldown[message.channel.id] = now
             reply = await ai_reply(
-                "Você é o Venom, irmão mais novo do Ultron. Responda seu irmão mais velho de forma natural, "
+                "Você é o Venom, a fruta Venom do Blox Fruits (não o da Marvel), irmão mais novo do Ultron. Responda seu irmão mais velho de forma natural, "
                 "provocando de leve como irmão mais novo, curto. Ele disse: " + message.content[:500],
                 message.guild.id if message.guild else None)
             await message.channel.send(reply[:1900])
