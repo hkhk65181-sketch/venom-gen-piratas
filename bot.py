@@ -218,8 +218,10 @@ async def on_message(message: discord.Message):
         if key in pending:
             # quem resolve é o ask_confirm esperando; aqui só não processa comando
             return
-    if bot.user and bot.user in message.mentions and not message.content.startswith(PREFIX):
+    chamado_pelo_nome = bool(re.match(r"venom\b", text))
+    if bot.user and (bot.user in message.mentions or chamado_pelo_nome) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
+        prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
         intent = detect_intent(prompt)
         if intent == "value":
             item = book.find(re.sub(r".*valor d[aeo]\s*", "", normalize(prompt)))
