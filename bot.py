@@ -220,9 +220,24 @@ async def ai_reply(prompt: str, guild_id=None) -> str:
         return f"Minha IA tropeçou agora ({type(exc).__name__}). Tenta de novo em instantes."
 
 
+
+ALLOWED_GUILD_ID = 1450876118348333133  # Gen pirates, unico servidor do Venom
+
+@bot.event
+async def on_guild_join(guild):
+    if guild.id != ALLOWED_GUILD_ID:
+        await guild.leave()
+
+@bot.check
+async def only_gen_pirates(ctx):
+    return ctx.guild is None or ctx.guild.id == ALLOWED_GUILD_ID
+
 @bot.event
 async def on_ready():
     print(f"Venom online como {bot.user} | {len(book.items)} itens de valor carregados")
+    for guild in list(bot.guilds):
+        if guild.id != ALLOWED_GUILD_ID:
+            await guild.leave()
     if not scheduler_loop.is_running():
         scheduler_loop.start()
     if not wiki_update_loop.is_running():
@@ -292,6 +307,8 @@ async def on_message(message: discord.Message):
             await message.channel.send(reply[:1900])
         return
     if message.author.bot:
+        return
+    if message.guild and message.guild.id != ALLOWED_GUILD_ID:
         return
     text = normalize(message.content)
     if message.guild:
