@@ -231,6 +231,13 @@ async def on_message(message: discord.Message):
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
+        if re.search(r"\b(apaga|apagar|deleta|deletar|limpa|limpar)\b.*\b(todos|tudo)\b.*\b(chats|canais)\b|\bdeixa so (esse|este)\b", normalize(prompt)) and message.guild:
+            if not message.author.guild_permissions.administrator:
+                await message.channel.send("Só administrador pode apagar todos os chats.")
+                return
+            ctx = await bot.get_context(message)
+            await canais_apagar.callback(ctx)
+            return
         m_chats = re.search(r"\bcria(?:r)?\b.*\b(chats|canais)\b(?:\s+tema\s+(?:de\s+)?(.+))?", normalize(prompt))
         if m_chats and message.guild:
             if not message.author.guild_permissions.manage_channels:
