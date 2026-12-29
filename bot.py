@@ -238,6 +238,13 @@ async def on_message(message: discord.Message):
             ctx = await bot.get_context(message)
             await canais_apagar.callback(ctx)
             return
+        if re.search(r"\b(deixa|deixar|faz|fazer|organiza|organizar|arruma|arrumar)\b.*\b(chats|canais)\b.*\b(bonit|organizad|arrumad)", normalize(prompt)) and message.guild:
+            if not message.author.guild_permissions.manage_channels:
+                await message.channel.send("Precisa de permissão de gerenciar canais pra isso.")
+                return
+            ctx = await bot.get_context(message)
+            await chats_bonitos.callback(ctx)
+            return
         m_chats = re.search(r"\bcria(?:r)?\b.*\b(chats|canais)\b(?:\s+tema\s+(?:de\s+)?(.+))?", normalize(prompt))
         if m_chats and message.guild:
             if not message.author.guild_permissions.manage_channels:
@@ -538,6 +545,51 @@ async def canais_apagar(ctx):
     await log_action(ctx.guild, ctx.author.id, "canais apagados", f"{deleted} canais")
     await ctx.send(f"🗑️ Apaguei {deleted} canal(is). Sobrou só este.")
 
+
+
+BEAUTY_ICONS = [
+    (("geral", "chat", "conversa"), "💬"), (("aviso", "anuncio", "noticia"), "📢"),
+    (("comando", "bot"), "🤖"), (("regra",), "📜"), (("midia", "meme", "foto", "video"), "🎬"),
+    (("jogo", "game", "blox", "trade", "valor"), "🎮"), (("musica", "efeito", "som"), "🎵"),
+    (("ticket", "suporte", "ajuda"), "🎫"), (("parceria",), "🤝"), (("sorteio", "evento"), "🎉"),
+    (("staff", "equipe", "adm"), "🛡️"), (("backup", "log"), "💾"), (("projeto", "meta", "ideia"), "🗺️"),
+]
+
+def beauty_name(channel):
+    import re as _re
+    base = _re.sub(r"^[^a-zA-Z0-9]+", "", channel.name).strip(" -_") or channel.name
+    low = normalize(base)
+    if isinstance(channel, discord.VoiceChannel):
+        icon = "🔊"
+    elif isinstance(channel, discord.CategoryChannel):
+        icon = "🏴‍☠️"
+    else:
+        icon = next((i for keys, i in BEAUTY_ICONS if any(k in low for k in keys)), "📌")
+    sep = " " if isinstance(channel, (discord.CategoryChannel, discord.VoiceChannel)) else "・"
+    return f"{icon}{sep}{base}"[:100]
+
+@bot.hybrid_command(name="chats-bonitos", description="Deixa os chats bonitos com emoji e ordem")
+@commands.has_permissions(manage_channels=True)
+async def chats_bonitos(ctx):
+    targets = [c for c in ctx.guild.channels if beauty_name(c) != c.name]
+    preview = "\n".join(f"• {c.name} → {beauty_name(c)}" for c in targets[:15])
+    if not await ask_confirm(ctx, f"✨ **Deixar {len(targets)} chat(s) bonito(s)** com emoji no nome e ordem arrumada?\n{preview}"):
+        return
+    done = 0
+    for channel in targets:
+        try:
+            await channel.edit(name=beauty_name(channel))
+            done += 1
+        except discord.HTTPException:
+            pass
+    for category in ctx.guild.categories:
+        ordered = sorted(category.channels, key=lambda c: (0 if isinstance(c, discord.TextChannel) else 1, c.name))
+        for position, channel in enumerate(ordered):
+            try:
+                await channel.edit(position=position)
+            except discord.HTTPException:
+                pass
+    await ctx.send(f"✨ Pronto! {done} chat(s) ficaram bonitos.")
 
 @bot.hybrid_command(name="canais-organizar", description="Organiza a ordem dos canais")
 @commands.has_permissions(manage_channels=True)
