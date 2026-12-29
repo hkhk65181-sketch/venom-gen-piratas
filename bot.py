@@ -353,8 +353,7 @@ async def on_message(message: discord.Message):
     text = normalize(message.content)
     if message.guild:
         shift_mood(message.guild.id, mood_from_text(message.content))
-    if text.strip(" .!") in {"para", "cancelar", "cancela", "confirma", "confirmar", "confirme"}:
-        key = (message.guild.id if message.guild else None, message.author.id)
+    if text.strip(" .!") in {"para", "cancelar", "cancela", "confirma", "confirmar", "confirme"} and not (message.guild and montando.get((message.guild.id, message.author.id))):
         return
     chamado_pelo_nome = bool(re.search(r"\bvenom\b", text))
     respondendo_bot = bool(
@@ -368,6 +367,14 @@ async def on_message(message: discord.Message):
     if bot.user and (bot.user in message.mentions or conversa_normal) and not message.content.startswith(PREFIX):
         prompt = re.sub(r"<@!?\d+>", "", message.content).strip()
         prompt = re.sub(r"(?i)^venom\b[\s,!:.-]*", "", prompt).strip() or "oi"
+
+        if message.guild and (montando.get((message.guild.id,message.author.id)) or re.search(r"\b(montar|monta|modelo|criar modelo|configurar)\b.*\b(server|servidor)\b", normalize(prompt))):
+            if not message.author.guild_permissions.manage_channels:
+                await message.channel.send("Precisa de permissão de gerenciar canais pra montar o servidor."); return
+            if normalize(prompt).strip() in {"para","cancelar","cancela"}:
+                montando.pop((message.guild.id,message.author.id),None)
+                await message.channel.send("Cancelado, não criei nada."); return
+            await montar_servidor(message, prompt); return
         if pending_theme.get(message.author.id) == message.channel.id and normalize(prompt).strip() in CHAT_THEMES:
             pending_theme.pop(message.author.id, None)
             ctx = await bot.get_context(message)
@@ -438,6 +445,101 @@ async def on_message(message: discord.Message):
         return
     await bot.process_commands(message)
 
+
+
+# ---------- montar servidor conversando ----------
+FONTES={
+ "normal": ("abcdefghijklmnopqrstuvwxyz","abcdefghijklmnopqrstuvwxyz"),
+ "gotico": ("abcdefghijklmnopqrstuvwxyz","𝔞𝔟𝔠𝔡𝔢𝔣𝔤𝔥𝔦𝔧𝔨𝔩𝔪𝔫𝔬𝔭𝔮𝔯𝔰𝔱𝔲𝔳𝔴𝔵𝔶𝔷"),
+ "negrito": ("abcdefghijklmnopqrstuvwxyz","𝗮𝗯𝗰𝗱𝗲𝗳𝗴𝗵𝗶𝗷𝗸𝗹𝗺𝗻𝗼𝗽𝗾𝗿𝘀𝘁𝘂𝘃𝘄𝘅𝘆𝘇"),
+ "circulo": ("abcdefghijklmnopqrstuvwxyz","ⓐⓑⓒⓓⓔⓕⓖⓗⓘⓙⓚⓛⓜⓝⓞⓟⓠⓡⓢⓣⓤⓥⓦⓧⓨⓩ"),
+ "quadrado": ("abcdefghijklmnopqrstuvwxyz","🄰🄱🄲🄳🄴🄵🄶🄷🄸🄹🄺🄻🄼🄽🄾🄿🅀🅁🅂🅃🅄🅅🅆🅇🅈🅉"),
+ "pequeno": ("abcdefghijklmnopqrstuvwxyz","ᴀʙᴄᴅᴇꜰɢʜɪᴊᴋʟᴍɴᴏᴘǫʀꜱᴛᴜᴠᴡxʏᴢ"),
+}
+def fonte(texto, estilo):
+    src,dst=FONTES.get(estilo,FONTES["normal"]); m=dict(zip(src,dst))
+    return "".join(m.get(c.lower(),c) if c.isalpha() else c for c in texto)
+MODELOS={
+ "tripulacao": [("🏴‍☠️ Tripulação",["geral","avisos","comandos","midia-e-memes"]),("🎮 Blox Fruits",["valores","trades","wiki-e-ajuda","sorteios"]),("🛡️ Staff",["staff","tickets","logs"])],
+ "comunidade": [("📢 Começo",["regras","avisos","bem-vindo"]),("💬 Comunidade",["geral","midia","memes"]),("🎮 Jogos",["jogos","sorteios"])],
+ "loja": [("🛒 Loja",["catalogo","comprar","entregas"]),("🎫 Suporte",["tickets","duvidas"]),("💬 Comunidade",["geral","avisos"])],
+}
+montando={}  # (guild,user) -> dict passo/respostas
+async def montar_servidor(message, prompt):
+    key=(message.guild.id,message.author.id)
+    st=montando.get(key)
+    low=normalize(prompt)
+    if st is None:
+        montando[key]={"passo":"tema"}
+        await message.channel.send("Bora montar o server conversando 🏴‍☠️\n**1/5 Tema:** escreve um — "+" • ".join(CHAT_THEMES)+"\n(pra cancelar: `para`)")
+        return True
+    passo=st["passo"]
+    if passo=="tema":
+        tema=next((t for t in CHAT_THEMES if t in low),None)
+        if not tema:
+            await message.channel.send("Tema tem que ser um desses: "+" • ".join(CHAT_THEMES)); return True
+        st["tema"]=tema; st["passo"]="fonte"
+        exemplos=" • ".join(f"{k}: {fonte('geral',k)}" for k in FONTES)
+        await message.channel.send(f"Tema **{tema}** ✅\n**2/5 Estilo da letra dos chats:**\n{exemplos}")
+        return True
+    if passo=="fonte":
+        f=next((k for k in FONTES if k in low),None)
+        if not f:
+            await message.channel.send("Escolhe: "+" • ".join(FONTES)); return True
+        st["fonte"]=f; st["passo"]="modelo"
+        await message.channel.send(f"Letra **{f}** ✅ exemplo: {fonte('geral',f)}\n**3/5 Modelo de chats:** `tripulacao` • `comunidade` • `loja` — ou escreve os chats separados por vírgula (ex: geral, avisos, trades, sorteios)")
+        return True
+    if passo=="modelo":
+        modelo=next((m for m in MODELOS if m in low),None)
+        if modelo:
+            st["cats"]=MODELOS[modelo]
+        else:
+            chats=[c.strip() for c in prompt.replace(";",",").split(",") if c.strip()][:20]
+            if len(chats)<2:
+                await message.channel.send("Escolhe tripulacao/comunidade/loja ou lista chats por vírgula."); return True
+            st["cats"]=[("💬 Chats",chats)]
+        st["passo"]="cargos"
+        await message.channel.send("**4/5 Cargos de staff junto?** `sim` cria Dono/Gerente/Administrador/Moderador/Suporte/Designer/Divulgador, `nao` só chats")
+        return True
+    if passo=="cargos":
+        st["cargos"]=low.strip().startswith("s"); st["passo"]="voz"
+        await message.channel.send("**5/5 Chats de voz também?** `sim` cria 🔊 Geral e 🔊 Tripulação, `nao` só texto")
+        return True
+    if passo=="voz":
+        st["voz"]=low.strip().startswith("s"); st["passo"]="confirma"
+        t=CHAT_THEMES[st["tema"]]
+        linhas=[]
+        for cat,chats in st["cats"]:
+            linhas.append(f"**{cat}**")
+            linhas += [f"  {t['geral']}・{fonte(c,st['fonte'])}" for c in chats]
+        if st["voz"]: linhas.append("🔊 voz: Geral, Tripulação")
+        if st["cargos"]: linhas.append("🎭 cargos de staff: sim")
+        await message.channel.send("**Prévia do modelo** (tema "+st["tema"]+", letra "+st["fonte"]+"):\n"+"\n".join(linhas)+"\n\nManda `confirma` pra eu criar, ou `para` pra cancelar.")
+        return True
+    if passo=="confirma":
+        if low.strip() not in {"confirma","confirmar","confirme"}:
+            await message.channel.send("Manda `confirma` pra criar ou `para` pra cancelar."); return True
+        montando.pop(key,None)
+        guild=message.guild; criados=0; t=CHAT_THEMES[st["tema"]]
+        for cat,chats in st["cats"]:
+            categoria=await guild.create_category(cat,reason="Venom montar servidor")
+            for c in chats:
+                nome=f"{t['geral']}・{fonte(normalize(c).replace(' ','-'),st['fonte'])}"[:100]
+                if not any(normalize(x.name)==normalize(nome) for x in guild.text_channels):
+                    await guild.create_text_channel(nome,category=categoria,reason="Venom montar servidor"); criados+=1
+        if st["voz"]:
+            catv=await guild.create_category("🔊 Voz",reason="Venom montar servidor")
+            for v in ("Geral","Tripulação"):
+                await guild.create_voice_channel(f"🔊 {v}",category=catv,reason="Venom montar servidor"); criados+=1
+        if st["cargos"]:
+            ctx=await bot.get_context(message)
+            faltam=[r for r in STAFF_ROLES if not any(normalize(x.name)==normalize(r[0]) for x in guild.roles)]
+            for nome,cor,perms in faltam:
+                await guild.create_role(name=nome,colour=discord.Colour.from_str(cor),permissions=_preset(perms),hoist=True,mentionable=True,reason="Venom montar servidor")
+        await sync_discord_to_site()
+        await message.channel.send(f"✅ Servidor montado no tema **{st['tema']}**, letra **{st['fonte']}**: {criados} chat(s) criado(s)"+(" + cargos de staff" if st["cargos"] else "")+". Sincronizado com o site.")
+        return True
+    return False
 
 def describe_item(item) -> str:
     lines = [f"**{item.name}** ({item.category})"]
